@@ -1,14 +1,30 @@
 import type React from "react"
-import type { Metadata } from "next"
-import { GeistSans } from "geist/font/sans"
-import { GeistMono } from "geist/font/mono"
+import type { Metadata, Viewport } from "next"
+import localFont from "next/font/local"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 
+const figtree = localFont({
+  src: "./fonts/figtree-latin.woff2",
+  variable: "--font-figtree",
+  weight: "300 900",
+  display: "swap",
+})
+
 export const metadata: Metadata = {
-  title: "TruthGuard AI - Fake News Detection",
-  description: "AI-powered fake news detection system with comprehensive analysis",
+  title: "TruthGuard — Check a story before you share it",
+  description:
+    "Paste a news article, post or claim to get a credibility score, claim checks and source reliability signals.",
 }
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f1ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#14161d" },
+  ],
+}
+
+const themeScript = `(function(){try{var t=localStorage.getItem("ui-theme");if(t==="dark"||t==="light"){document.documentElement.classList.add(t)}else{document.documentElement.classList.add("light")}}catch(e){document.documentElement.classList.add("light")}})();`
 
 export default function RootLayout({
   children,
@@ -16,18 +32,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={figtree.variable} suppressHydrationWarning>
       <head>
-        <style>{`
-html {
-  font-family: ${GeistSans.style.fontFamily};
-  --font-sans: ${GeistSans.variable};
-  --font-mono: ${GeistMono.variable};
-}
-        `}</style>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>
-        <ThemeProvider defaultTheme="dark">{children}</ThemeProvider>
+      <body className="font-sans">
+        <ThemeProvider defaultTheme="light">{children}</ThemeProvider>
       </body>
     </html>
   )

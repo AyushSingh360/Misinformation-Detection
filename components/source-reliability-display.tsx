@@ -1,27 +1,18 @@
 "use client"
 
+import type { SourceReliability } from "@/components/source-checker"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Shield, AlertTriangle, CheckCircle, ExternalLink, Globe, Lock, Users } from "lucide-react"
-
-interface SourceReliability {
-  domain: string
-  reliability_score: number
-  bias_rating: "left" | "center" | "right" | "unknown"
-  factual_reporting: "very-high" | "high" | "mixed" | "low" | "very-low"
-  notes: string[]
-  metadata: {
-    domain_age: number
-    ssl_certificate: boolean
-    social_media_presence: boolean
-    editorial_transparency: boolean
-    correction_policy: boolean
-    funding_transparency: boolean
-  }
-  risk_factors: string[]
-  trust_indicators: string[]
-}
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Globe,
+  Lock,
+  Shield,
+  Users,
+} from "lucide-react"
 
 interface SourceReliabilityDisplayProps {
   sources: SourceReliability[]
@@ -34,233 +25,235 @@ interface SourceReliabilityDisplayProps {
   }
 }
 
+function scoreBarClass(score: number) {
+  if (score >= 80) return "bg-success"
+  if (score >= 60) return "bg-warning"
+  if (score >= 40) return "bg-warning"
+  return "bg-destructive"
+}
+
+function reliabilityChip(score: number) {
+  if (score >= 80) return "border-success/30 bg-success/10 text-success"
+  if (score >= 60) return "border-warning/30 bg-warning/10 text-warning"
+  if (score >= 40) return "border-warning/30 bg-warning/10 text-warning"
+  return "border-destructive/30 bg-destructive/10 text-destructive"
+}
+
+function riskText(risk: string) {
+  if (risk === "low") return "Low risk"
+  if (risk === "medium") return "Medium risk"
+  return "High risk"
+}
+
+function biasDotClass(bias: SourceReliability["bias_rating"]) {
+  if (bias === "left") return "bg-chart-4"
+  if (bias === "right") return "bg-destructive"
+  if (bias === "center") return "bg-success"
+  return "bg-muted-foreground"
+}
+
 export function SourceReliabilityDisplay({ sources, overallAssessment }: SourceReliabilityDisplayProps) {
-  const getReliabilityColor = (score: number) => {
-    if (score >= 80) return "text-green-600"
-    if (score >= 60) return "text-yellow-600"
-    if (score >= 40) return "text-orange-600"
-    return "text-red-600"
-  }
-
-  const getReliabilityBadge = (score: number) => {
-    if (score >= 80) return "bg-green-100 text-green-800 border-green-200"
-    if (score >= 60) return "bg-yellow-100 text-yellow-800 border-yellow-200"
-    if (score >= 40) return "bg-orange-100 text-orange-800 border-orange-200"
-    return "bg-red-100 text-red-800 border-red-200"
-  }
-
-  const getBiasIcon = (bias: string) => {
-    switch (bias) {
-      case "left":
-        return <div className="w-3 h-3 bg-blue-500 rounded-full" />
-      case "right":
-        return <div className="w-3 h-3 bg-red-500 rounded-full" />
-      case "center":
-        return <div className="w-3 h-3 bg-green-500 rounded-full" />
-      default:
-        return <div className="w-3 h-3 bg-gray-400 rounded-full" />
-    }
-  }
-
-  const getRiskAssessmentColor = (risk: string) => {
-    switch (risk) {
-      case "low":
-        return "text-green-600"
-      case "medium":
-        return "text-yellow-600"
-      case "high":
-        return "text-red-600"
-      default:
-        return "text-gray-600"
-    }
-  }
+  const trustCounts = [
+    { label: "High reliability", value: overallAssessment.high_reliability_count, className: "text-success" },
+    { label: "Medium reliability", value: overallAssessment.medium_reliability_count, className: "text-warning" },
+    { label: "Low reliability", value: overallAssessment.low_reliability_count, className: "text-destructive" },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* Overall Source Assessment */}
-      <Card>
+    <div className="grid gap-5">
+      <Card className="border-border bg-card">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5" />
-            Source Reliability Assessment
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Shield className="h-4 w-4 text-muted-foreground" />
+            Source reliability
           </CardTitle>
           <CardDescription>
-            Analysis of {sources.length} source{sources.length !== 1 ? "s" : ""} found in the content
+            {sources.length} source{sources.length === 1 ? "" : "s"} reviewed from the links you supplied.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-green-600">{overallAssessment.high_reliability_count}</div>
-              <div className="text-sm text-muted-foreground">High Reliability</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-600">{overallAssessment.medium_reliability_count}</div>
-              <div className="text-sm text-muted-foreground">Medium Reliability</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-red-600">{overallAssessment.low_reliability_count}</div>
-              <div className="text-sm text-muted-foreground">Low Reliability</div>
-            </div>
-            <div className="text-center">
-              <div className={`text-2xl font-bold ${getRiskAssessmentColor(overallAssessment.risk_assessment)}`}>
-                {overallAssessment.risk_assessment.toUpperCase()}
+        <CardContent className="space-y-6">
+          <div>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Average source reliability</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Scores combine known-domain ratings with simple URL signals.
+                </p>
               </div>
-              <div className="text-sm text-muted-foreground">Risk Level</div>
+              <span className="text-3xl font-semibold tabular-nums">{overallAssessment.average_score}%</span>
             </div>
+            <Progress
+              value={overallAssessment.average_score}
+              className="mt-3 h-2"
+              indicatorClassName={scoreBarClass(overallAssessment.average_score)}
+              aria-label="Average source reliability"
+            />
           </div>
 
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-medium">Average Source Reliability</span>
-            <span className="text-lg font-bold">{overallAssessment.average_score}%</span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {trustCounts.map((item) => (
+              <div key={item.label} className="rounded-xl border border-border bg-muted/30 p-4">
+                <div className={`text-2xl font-semibold tabular-nums ${item.className}`}>{item.value}</div>
+                <div className="mt-1 text-xs font-medium text-muted-foreground">{item.label}</div>
+              </div>
+            ))}
+            <div className="rounded-xl border border-border bg-muted/30 p-4">
+              <div className="text-base font-semibold">{riskText(overallAssessment.risk_assessment)}</div>
+              <div className="mt-1 text-xs font-medium text-muted-foreground">Source risk</div>
+            </div>
           </div>
-          <Progress value={overallAssessment.average_score} className="mb-4" />
         </CardContent>
       </Card>
 
-      {/* Individual Source Analysis */}
-      <div className="space-y-4">
-        <h3 className="text-lg font-semibold">Individual Source Analysis</h3>
-        {sources.map((source, index) => (
-          <Card key={index}>
-            <CardHeader>
-              <div className="flex items-start justify-between">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Globe className="h-4 w-4" />
-                  {source.domain}
-                </CardTitle>
-                <Badge className={getReliabilityBadge(source.reliability_score)}>
-                  {source.reliability_score}% Reliable
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Reliability Score */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Reliability Score</span>
-                  <span className={`text-lg font-bold ${getReliabilityColor(source.reliability_score)}`}>
-                    {source.reliability_score}/100
-                  </span>
-                </div>
-                <Progress value={source.reliability_score} className="h-2" />
-              </div>
+      <div className="grid gap-5">
+        {sources.map((source, index) => {
+          const isInvalid = source.domain === "Invalid URL"
+          const domainAge = source.metadata.domain_age_known
+            ? `${source.metadata.domain_age} years`
+            : "Not checked"
 
-              {/* Bias and Factual Reporting */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    {getBiasIcon(source.bias_rating)}
-                    <span className="text-sm font-medium">Political Bias</span>
+          return (
+            <Card key={`${source.domain}-${index}`} className="border-border bg-card">
+              <CardHeader>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted text-foreground">
+                      <Globe className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <CardTitle className="truncate text-base">{source.domain}</CardTitle>
+                      <CardDescription className="mt-1 capitalize">
+                        {source.bias_rating === "unknown" ? "Bias not rated" : `${source.bias_rating} bias`}
+                      </CardDescription>
+                    </div>
                   </div>
-                  <span className="text-sm text-muted-foreground capitalize">{source.bias_rating}</span>
+                  <Badge
+                    variant="outline"
+                    className={`rounded-full px-2.5 py-1 font-medium ${reliabilityChip(source.reliability_score)}`}
+                  >
+                    {source.reliability_score}/100 reliable
+                  </Badge>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <CheckCircle className="h-3 w-3 text-blue-600" />
-                    <span className="text-sm font-medium">Factual Reporting</span>
-                  </div>
-                  <span className="text-sm text-muted-foreground capitalize">
-                    {source.factual_reporting.replace("-", " ")}
-                  </span>
-                </div>
-              </div>
+              </CardHeader>
 
-              {/* Trust Indicators */}
-              {source.trust_indicators.length > 0 && (
+              <CardContent className="space-y-6">
                 <div>
-                  <h4 className="font-medium mb-2 flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    Trust Indicators
-                  </h4>
-                  <ul className="space-y-1">
-                    {source.trust_indicators.map((indicator, idx) => (
-                      <li key={idx} className="flex items-start gap-2 text-sm">
-                        <CheckCircle className="h-3 w-3 text-green-600 mt-1 flex-shrink-0" />
-                        {indicator}
+                  <Progress
+                    value={source.reliability_score}
+                    className="h-2"
+                    indicatorClassName={scoreBarClass(source.reliability_score)}
+                    aria-label={`Reliability score for ${source.domain}`}
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-border bg-muted/25 p-4">
+                    <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <span className={`h-2 w-2 rounded-full ${biasDotClass(source.bias_rating)}`} />
+                      Political bias
+                    </p>
+                    <p className="mt-1.5 text-sm font-medium capitalize">{source.bias_rating}</p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-muted/25 p-4">
+                    <p className="text-xs font-medium text-muted-foreground">Factual reporting</p>
+                    <p className="mt-1.5 text-sm font-medium capitalize">
+                      {source.factual_reporting.replaceAll("-", " ")}
+                    </p>
+                  </div>
+                </div>
+
+                {source.trust_indicators.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold">Trust indicators</h4>
+                    <ul className="mt-2.5 space-y-2">
+                      {source.trust_indicators.map((indicator, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-sm leading-6">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                          <span>{indicator}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {source.risk_factors.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold">Risk factors</h4>
+                    <ul className="mt-2.5 space-y-2">
+                      {source.risk_factors.map((risk, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-sm leading-6">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                          <span>{risk}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div>
+                  <h4 className="text-sm font-semibold">Site signals</h4>
+                  <div className="mt-3 grid gap-3 rounded-xl border border-border bg-muted/25 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="flex items-center gap-2">
+                      <Lock className={`h-4 w-4 ${source.metadata.ssl_certificate ? "text-success" : "text-destructive"}`} />
+                      <span>HTTPS: {source.metadata.ssl_certificate ? "Used" : "Not used"}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-muted-foreground" />
+                      <span>Social presence: {source.metadata.social_media_presence ? "Present" : "Not checked"}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Shield
+                        className={`h-4 w-4 ${
+                          source.metadata.editorial_transparency ? "text-success" : "text-muted-foreground"
+                        }`}
+                      />
+                      <span>
+                        Editorial standards: {source.metadata.editorial_transparency ? "Transparent" : "Not established"}
+                      </span>
+                    </div>
+                    <div className="text-muted-foreground">Domain age: {domainAge}</div>
+                    <div className="text-muted-foreground">
+                      Corrections: {source.metadata.correction_policy ? "Yes" : "Not stated"}
+                    </div>
+                    <div className="text-muted-foreground">
+                      Funding: {source.metadata.funding_transparency ? "Transparent" : "Not stated"}
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    Site signals use the URL and local domain data. This build does not fetch live pages or WHOIS
+                    records.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-semibold">Assessment notes</h4>
+                  <ul className="mt-2.5 space-y-2">
+                    {source.notes.map((note, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-sm leading-6 text-muted-foreground">
+                        <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-muted-foreground" />
+                        <span>{note}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-              )}
 
-              {/* Risk Factors */}
-              {source.risk_factors.length > 0 && (
-                <div>
-                  <h4 className="font-medium mb-2 flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                    Risk Factors
-                  </h4>
-                  <ul className="space-y-1">
-                    {source.risk_factors.map((risk, idx) => (
-                      <li key={idx} className="flex items-start gap-2 text-sm">
-                        <AlertTriangle className="h-3 w-3 text-yellow-600 mt-1 flex-shrink-0" />
-                        {risk}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Technical Metadata */}
-              <div>
-                <h4 className="font-medium mb-2">Technical Assessment</h4>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-                  <div className="flex items-center gap-2">
-                    <Lock
-                      className={`h-3 w-3 ${source.metadata.ssl_certificate ? "text-green-600" : "text-red-600"}`}
-                    />
-                    <span>SSL: {source.metadata.ssl_certificate ? "Valid" : "Invalid"}</span>
+                {!isInvalid && (
+                  <div className="border-t border-border pt-4">
+                    <a
+                      href={`https://${source.domain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                    >
+                      Visit {source.domain}
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Users
-                      className={`h-3 w-3 ${source.metadata.social_media_presence ? "text-green-600" : "text-gray-400"}`}
-                    />
-                    <span>Social: {source.metadata.social_media_presence ? "Present" : "Limited"}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Shield
-                      className={`h-3 w-3 ${source.metadata.editorial_transparency ? "text-green-600" : "text-gray-400"}`}
-                    />
-                    <span>Editorial: {source.metadata.editorial_transparency ? "Transparent" : "Limited"}</span>
-                  </div>
-                  <div className="text-muted-foreground">Domain Age: {source.metadata.domain_age} years</div>
-                  <div className="text-muted-foreground">
-                    Corrections: {source.metadata.correction_policy ? "Yes" : "No"}
-                  </div>
-                  <div className="text-muted-foreground">
-                    Funding: {source.metadata.funding_transparency ? "Transparent" : "Unclear"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Notes */}
-              <div>
-                <h4 className="font-medium mb-2">Assessment Notes</h4>
-                <ul className="space-y-1">
-                  {source.notes.map((note, idx) => (
-                    <li key={idx} className="text-sm text-muted-foreground">
-                      • {note}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* External Link */}
-              <div className="pt-2 border-t">
-                <a
-                  href={`https://${source.domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-                >
-                  Visit {source.domain}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                )}
+              </CardContent>
+            </Card>
+          )
+        })}
       </div>
     </div>
   )
