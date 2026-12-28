@@ -1,10 +1,8 @@
-"use client"
-
 import { ContentAnalyzer } from "./content-analyzer"
 import { FactVerifier } from "./fact-verifier"
 import { SourceChecker } from "./source-checker"
 
-interface CredibilityScore {
+export interface CredibilityScore {
   overall_score: number
   classification: "Reliable" | "Suspicious" | "Fake"
   confidence_level: number
@@ -37,55 +35,54 @@ interface ScoringWeights {
   fact_verification: number
   source_reliability: number
   bias_penalty: number
-  recency_bonus: number
+}
+
+export interface PrecomputedAnalysis {
+  contentAnalysis?: ReturnType<typeof ContentAnalyzer.analyzeText>
+  factCheckResults?: Awaited<ReturnType<typeof FactVerifier.performRealTimeFactCheck>>
+  sourceReliabilities?: Awaited<ReturnType<typeof SourceChecker.performBulkSourceCheck>>
 }
 
 export class CredibilityScorer {
   private static defaultWeights: ScoringWeights = {
-    content_analysis: 0.3, // 30% weight for content analysis
-    fact_verification: 0.45, // 45% weight for fact verification (most important)
-    source_reliability: 0.25, // 25% weight for source reliability
-    bias_penalty: 0.1, // Penalty for strong bias
-    recency_bonus: 0.05, // Bonus for recent, up-to-date information
+    content_analysis: 0.3,
+    fact_verification: 0.45,
+    source_reliability: 0.25,
+    bias_penalty: 0.1,
   }
 
   static async calculateCredibilityScore(
     text: string,
     urls: string[] = [],
     customWeights?: Partial<ScoringWeights>,
+    precomputed?: PrecomputedAnalysis,
   ): Promise<CredibilityScore> {
     const weights = { ...this.defaultWeights, ...customWeights }
 
-    // Perform all analyses
-    const contentAnalysis = ContentAnalyzer.analyzeText(text)
-    const factCheckResults = await FactVerifier.performRealTimeFactCheck(text)
-    const sourceReliabilities = urls.length > 0 ? await SourceChecker.performBulkSourceCheck(urls) : []
+    // Reuse results when the caller has already run the analyses.
+    const contentAnalysis = precomputed?.contentAnalysis ?? ContentAnalyzer.analyzeText(text)
+    const factCheckResults =
+      precomputed?.factCheckResults ?? (await FactVerifier.performRealTimeFactCheck(text))
+    const sourceReliabilities =
+      precomputed?.sourceReliabilities ??
+      (urls.length > 0 ? await SourceChecker.performBulkSourceCheck(urls) : [])
     const sourceAssessment = SourceChecker.calculateOverallSourceCredibility(sourceReliabilities)
 
-    // Calculate individual component scores
     const contentScore = this.calculateContentAnalysisScore(contentAnalysis)
     const factScore = this.calculateFactVerificationScore(factCheckResults)
-    const sourceScore = sourceReliabilities.length > 0 ? sourceAssessment.average_score : 50 // Neutral if no sources
+    const sourceScore = sourceReliabilities.length > 0 ? sourceAssessment.average_score : 50
 
-    // Apply weighting and calculate final score
     const weightedScore = this.calculateWeightedScore(contentScore, factScore, sourceScore, weights)
-
-    // Apply penalties and bonuses
     const adjustedScore = this.applyAdjustments(weightedScore, contentAnalysis, sourceReliabilities, weights)
 
-    // Determine classification and confidence
     const classification = this.determineClassification(adjustedScore)
-    const confidenceLevel = this.calculateConfidenceLevel(contentAnalysis, factCheckResults, sourceReliabilities)
-
-    // Generate risk assessment
+    const confidenceLevel = this.calculateConfidenceLevel(factCheckResults, sourceReliabilities)
     const riskAssessment = this.generateRiskAssessment(
       adjustedScore,
       contentAnalysis,
       factCheckResults,
       sourceAssessment,
     )
-
-    // Create detailed analysis
     const detailedAnalysis = this.generateDetailedAnalysis(
       contentAnalysis,
       factCheckResults,
@@ -112,34 +109,30 @@ export class CredibilityScorer {
     }
   }
 
-  private static calculateContentAnalysisScore(analysis: any): number {
-    let score = 70 // Base score
+  private static calculateContentAnalysisScore(analysis: ReturnType<typeof ContentAnalyzer.analyzeText>): number {
+    let score = 70
 
-    // Penalize sensational tone
     if (analysis.tone === "sensational") score -= 20
     if (analysis.tone === "manipulative") score -= 35
 
-    // Penalize clickbait
     score -= analysis.clickbait_score * 0.3
-
-    // Penalize suspicious patterns
     score -= analysis.suspicious_patterns.length * 8
 
-    // Bonus for neutral tone and factual language
     if (analysis.tone === "neutral") score += 10
 
     return Math.max(0, Math.min(100, score))
   }
 
-  private static calculateFactVerificationScore(factResults: any): number {
-    if (factResults.detailed_results.length === 0) return 50 // Neutral if no claims to verify
+  private static calculateFactVerificationScore(
+    factResults: Awaited<ReturnType<typeof FactVerifier.performRealTimeFactCheck>>,
+  ): number {
+    if (factResults.detailed_results.length === 0) return 50
 
     const { verified_claims, disputed_claims, unverified_claims, false_claims } = factResults
     const totalClaims = verified_claims + disputed_claims + unverified_claims + false_claims
 
     if (totalClaims === 0) return 50
 
-    // Calculate weighted score based on claim verification status
     const score =
       (verified_claims * 100 + disputed_claims * 40 + unverified_claims * 20 + false_claims * 0) / totalClaims
 
@@ -152,36 +145,32 @@ export class CredibilityScorer {
     sourceScore: number,
     weights: ScoringWeights,
   ): number {
+    const totalWeight = weights.content_analysis + weights.fact_verification + weights.source_reliability
+    if (totalWeight <= 0) return 50
+
     return (
-      contentScore * weights.content_analysis +
-      factScore * weights.fact_verification +
-      sourceScore * weights.source_reliability
+      (contentScore * weights.content_analysis +
+        factScore * weights.fact_verification +
+        sourceScore * weights.source_reliability) /
+      totalWeight
     )
   }
 
   private static applyAdjustments(
     baseScore: number,
-    contentAnalysis: any,
-    sourceReliabilities: any[],
+    contentAnalysis: ReturnType<typeof ContentAnalyzer.analyzeText>,
+    sourceReliabilities: NonNullable<PrecomputedAnalysis["sourceReliabilities"]>,
     weights: ScoringWeights,
   ): number {
     let adjustedScore = baseScore
 
-    // Apply bias penalty
     const strongBiasSources = sourceReliabilities.filter(
       (source) => source.bias_rating === "left" || source.bias_rating === "right",
     ).length
-    if (strongBiasSources > sourceReliabilities.length * 0.5) {
+    if (strongBiasSources > 0 && strongBiasSources / sourceReliabilities.length > 0.5) {
       adjustedScore -= weights.bias_penalty * 100
     }
 
-    // Apply recency bonus (simulated - in real implementation, would check publication dates)
-    const hasRecentSources = sourceReliabilities.some((source) => source.metadata.domain_age < 1)
-    if (hasRecentSources && baseScore > 60) {
-      adjustedScore += weights.recency_bonus * 100
-    }
-
-    // Additional penalties for high-risk content
     if (contentAnalysis.suspicious_patterns.length > 3) {
       adjustedScore -= 15
     }
@@ -195,19 +184,22 @@ export class CredibilityScorer {
     return "Fake"
   }
 
-  private static calculateConfidenceLevel(contentAnalysis: any, factResults: any, sourceReliabilities: any[]): number {
-    let confidence = 0.5 // Base confidence
+  private static calculateConfidenceLevel(
+    factResults: Awaited<ReturnType<typeof FactVerifier.performRealTimeFactCheck>>,
+    sourceReliabilities: NonNullable<PrecomputedAnalysis["sourceReliabilities"]>,
+  ): number {
+    let confidence = 0.5
 
-    // Increase confidence with more data points
     if (factResults.detailed_results.length > 3) confidence += 0.2
+    else if (factResults.detailed_results.length > 0) confidence += 0.1
+
     if (sourceReliabilities.length > 2) confidence += 0.15
+    else if (sourceReliabilities.length > 0) confidence += 0.05
 
-    // Increase confidence with high-quality sources
     const highQualitySources = sourceReliabilities.filter((source) => source.reliability_score > 80).length
-    confidence += highQualitySources * 0.1
+    confidence += Math.min(highQualitySources, 2) * 0.1
 
-    // Decrease confidence with conflicting information
-    const disputedClaims = factResults.disputed_claims
+    const disputedClaims = factResults.disputed_claims + factResults.false_claims
     const totalClaims = factResults.detailed_results.length
     if (totalClaims > 0 && disputedClaims / totalClaims > 0.3) {
       confidence -= 0.2
@@ -218,19 +210,14 @@ export class CredibilityScorer {
 
   private static generateRiskAssessment(
     score: number,
-    contentAnalysis: any,
-    factResults: any,
-    sourceAssessment: any,
-  ): {
-    level: "low" | "medium" | "high" | "critical"
-    factors: string[]
-    recommendations: string[]
-  } {
-    const factors = []
-    const recommendations = []
+    contentAnalysis: ReturnType<typeof ContentAnalyzer.analyzeText>,
+    factResults: Awaited<ReturnType<typeof FactVerifier.performRealTimeFactCheck>>,
+    sourceAssessment: ReturnType<typeof SourceChecker.calculateOverallSourceCredibility>,
+  ): CredibilityScore["risk_assessment"] {
+    const factors: string[] = []
+    const recommendations: string[] = []
     let level: "low" | "medium" | "high" | "critical" = "low"
 
-    // Determine risk level
     if (score < 30) {
       level = "critical"
       factors.push("Extremely low credibility score")
@@ -245,49 +232,51 @@ export class CredibilityScorer {
       recommendations.push("Cross-reference key claims before sharing")
     } else {
       level = "low"
-      recommendations.push("Generally reliable, but always good to verify important claims")
+      recommendations.push("Generally reliable, but verify important claims before sharing")
     }
 
-    // Add specific risk factors
-    if (contentAnalysis.suspicious_patterns.length > 0) {
-      factors.push(`${contentAnalysis.suspicious_patterns.length} suspicious content patterns detected`)
+    const patternCount = contentAnalysis.suspicious_patterns.length
+    if (patternCount > 0) {
+      factors.push(`${patternCount} suspicious content pattern${patternCount === 1 ? "" : "s"} detected`)
     }
 
     if (factResults.false_claims > 0) {
-      factors.push(`${factResults.false_claims} false claims identified`)
-      recommendations.push("Be especially cautious of factual claims")
+      factors.push(`${factResults.false_claims} false claim${factResults.false_claims === 1 ? "" : "s"} identified`)
+      recommendations.push("Be especially cautious of the factual claims marked false")
+    }
+
+    if (factResults.unverified_claims > 0) {
+      const count = factResults.unverified_claims
+      factors.push(`${count} claim${count === 1 ? " is" : "s are"} not covered by the local reference set`)
     }
 
     if (sourceAssessment.low_reliability_count > 0) {
-      factors.push(`${sourceAssessment.low_reliability_count} low-reliability sources`)
+      const count = sourceAssessment.low_reliability_count
+      factors.push(`${count} low-reliability source${count === 1 ? "" : "s"}`)
       recommendations.push("Seek additional sources for verification")
     }
 
     if (contentAnalysis.tone === "sensational") {
       factors.push("Sensational language detected")
       recommendations.push("Look for more neutral reporting on the same topic")
+    } else if (contentAnalysis.tone === "manipulative") {
+      factors.push("Manipulative or conspiratorial language detected")
+      recommendations.push("Check whether independent sources report the same facts")
     }
 
     return { level, factors, recommendations }
   }
 
   private static generateDetailedAnalysis(
-    contentAnalysis: any,
-    factResults: any,
-    sourceReliabilities: any[],
-    finalScore: number,
-  ): {
-    content_flags: string[]
-    fact_check_summary: string
-    source_assessment: string
-    credibility_indicators: string[]
-    warning_signs: string[]
-  } {
-    const contentFlags = []
-    const credibilityIndicators = []
-    const warningSigns = []
+    contentAnalysis: ReturnType<typeof ContentAnalyzer.analyzeText>,
+    factResults: Awaited<ReturnType<typeof FactVerifier.performRealTimeFactCheck>>,
+    sourceReliabilities: NonNullable<PrecomputedAnalysis["sourceReliabilities"]>,
+    _finalScore: number,
+  ): CredibilityScore["detailed_analysis"] {
+    const contentFlags: string[] = []
+    const credibilityIndicators: string[] = []
+    const warningSigns: string[] = []
 
-    // Content flags
     if (contentAnalysis.clickbait_score > 50) {
       contentFlags.push(`High clickbait score: ${contentAnalysis.clickbait_score}%`)
     }
@@ -296,9 +285,9 @@ export class CredibilityScorer {
     }
     contentFlags.push(...contentAnalysis.suspicious_patterns)
 
-    // Credibility indicators
     if (factResults.verified_claims > 0) {
-      credibilityIndicators.push(`${factResults.verified_claims} claims verified against trusted sources`)
+      const count = factResults.verified_claims
+      credibilityIndicators.push(`${count} claim${count === 1 ? "" : "s"} verified against the local reference set`)
     }
     if (sourceReliabilities.some((source) => source.reliability_score > 90)) {
       credibilityIndicators.push("High-reliability sources present")
@@ -307,9 +296,15 @@ export class CredibilityScorer {
       credibilityIndicators.push("Neutral, factual tone")
     }
 
-    // Warning signs
     if (factResults.false_claims > 0) {
-      warningSigns.push(`${factResults.false_claims} false claims detected`)
+      const count = factResults.false_claims
+      warningSigns.push(`${count} false claim${count === 1 ? "" : "s"} detected`)
+    }
+    if (factResults.unverified_claims > 0) {
+      const count = factResults.unverified_claims
+      warningSigns.push(
+        `${count} claim${count === 1 ? "" : "s"} could not be verified from the local reference set`,
+      )
     }
     if (sourceReliabilities.some((source) => source.reliability_score < 30)) {
       warningSigns.push("Low-reliability sources present")
@@ -318,18 +313,19 @@ export class CredibilityScorer {
       warningSigns.push("Multiple suspicious content patterns")
     }
 
-    // Generate summaries
-    const factCheckSummary = `${factResults.verified_claims} verified, ${factResults.disputed_claims} disputed, ${factResults.unverified_claims} unverified, ${factResults.false_claims} false claims out of ${factResults.detailed_results.length} total claims analyzed.`
+    const totalClaims = factResults.detailed_results.length
+    const factCheckSummary = `${factResults.verified_claims} verified, ${factResults.disputed_claims} disputed, ${factResults.unverified_claims} unverified, ${factResults.false_claims} false out of ${totalClaims} total claim${totalClaims === 1 ? "" : "s"} analyzed.`
 
     const sourceAssessment =
       sourceReliabilities.length > 0
-        ? `${sourceReliabilities.length} sources analyzed with average reliability of ${Math.round(
-            sourceReliabilities.reduce((sum, source) => sum + source.reliability_score, 0) / sourceReliabilities.length,
+        ? `${sourceReliabilities.length} source${sourceReliabilities.length === 1 ? "" : "s"} analyzed with average reliability of ${Math.round(
+            sourceReliabilities.reduce((sum, source) => sum + source.reliability_score, 0) /
+              sourceReliabilities.length,
           )}%.`
         : "No sources provided for analysis."
 
     return {
-      content_flags: contentFlags,
+      content_flags: [...new Set(contentFlags)],
       fact_check_summary: factCheckSummary,
       source_assessment: sourceAssessment,
       credibility_indicators: credibilityIndicators,
@@ -341,15 +337,12 @@ export class CredibilityScorer {
     const { overall_score, classification, breakdown } = score
 
     let explanation = `This content received a credibility score of ${overall_score}/100, classified as "${classification}". `
-
     explanation += `The score is based on content analysis (${breakdown.content_analysis_score}/100, ${Math.round(
       breakdown.weighted_scores.content_weight * 100,
     )}% weight), `
-
     explanation += `fact verification (${breakdown.fact_verification_score}/100, ${Math.round(
       breakdown.weighted_scores.fact_weight * 100,
     )}% weight), `
-
     explanation += `and source reliability (${breakdown.source_reliability_score}/100, ${Math.round(
       breakdown.weighted_scores.source_weight * 100,
     )}% weight). `
