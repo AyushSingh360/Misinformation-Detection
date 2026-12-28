@@ -4,21 +4,32 @@ import { SourceChecker } from "@/components/source-checker"
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { urls, text } = body
+    const { urls = [], text } = body
 
-    let urlsToCheck = urls || []
+    if (!Array.isArray(urls) || urls.some((url: unknown) => typeof url !== "string")) {
+      return NextResponse.json(
+        {
+          error: "Invalid input",
+          message: "urls must be an array of URL strings",
+        },
+        { status: 400 },
+      )
+    }
 
-    // If text is provided, extract URLs from it
+    let urlsToCheck: string[] = urls
+      .map((url: string) => SourceChecker.normalizeUrl(url))
+      .filter((url: string | null): url is string => Boolean(url))
+
     if (text && typeof text === "string") {
       const extractedUrls = SourceChecker.extractUrls(text)
       urlsToCheck = [...new Set([...urlsToCheck, ...extractedUrls])]
     }
 
-    if (!urlsToCheck || urlsToCheck.length === 0) {
+    if (urlsToCheck.length === 0) {
       return NextResponse.json(
         {
           error: "No URLs provided",
-          message: "At least one URL is required for source analysis",
+          message: "At least one valid URL is required for source analysis",
         },
         { status: 400 },
       )

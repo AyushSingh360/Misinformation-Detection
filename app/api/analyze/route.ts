@@ -6,10 +6,10 @@ import { SourceChecker } from "@/components/source-checker"
 
 export async function POST(request: NextRequest) {
   try {
+    const startTime = Date.now()
     const body = await request.json()
     const { text, urls = [], options = {} } = body
 
-    // Validate input
     if (!text || typeof text !== "string" || text.trim().length === 0) {
       return NextResponse.json(
         {
@@ -30,24 +30,37 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Extract URLs from text and combine with provided URLs
-    const extractedUrls = SourceChecker.extractUrls(text)
-    const allUrls = [...new Set([...extractedUrls, ...urls])]
+    if (!Array.isArray(urls) || urls.some((url: unknown) => typeof url !== "string")) {
+      return NextResponse.json(
+        {
+          error: "Invalid input",
+          message: "urls must be an array of URL strings",
+        },
+        { status: 400 },
+      )
+    }
 
-    // Perform comprehensive analysis
-    const [credibilityScore, factCheckResults, sourceReliabilities] = await Promise.all([
-      CredibilityScorer.calculateCredibilityScore(text, allUrls, options.weights),
+    const normalizedUrls = urls
+      .map((url: string) => SourceChecker.normalizeUrl(url))
+      .filter((url: string | null): url is string => Boolean(url))
+
+    const extractedUrls = SourceChecker.extractUrls(text)
+    const allUrls = [...new Set([...extractedUrls, ...normalizedUrls])]
+
+    const contentAnalysis = ContentAnalyzer.analyzeText(text)
+    const [factCheckResults, sourceReliabilities] = await Promise.all([
       FactVerifier.performRealTimeFactCheck(text),
       allUrls.length > 0 ? SourceChecker.performBulkSourceCheck(allUrls) : Promise.resolve([]),
     ])
 
-    // Content analysis
-    const contentAnalysis = ContentAnalyzer.analyzeText(text)
+    const credibilityScore = await CredibilityScorer.calculateCredibilityScore(
+      text,
+      allUrls,
+      options.weights,
+      { contentAnalysis, factCheckResults, sourceReliabilities },
+    )
 
-    // Source assessment
     const sourceAssessment = SourceChecker.calculateOverallSourceCredibility(sourceReliabilities)
-
-    // Generate explanation
     const explanation = CredibilityScorer.generateScoreExplanation(credibilityScore)
 
     const response = {
@@ -77,20 +90,22 @@ export async function POST(request: NextRequest) {
         suspicious_patterns: contentAnalysis.suspicious_patterns,
       },
       source_analysis: {
-        sources_analyzed: sourceReliabilities.length,
+        urls_analyzed: allUrls.length,
+        urls: allUrls,
         average_reliability: sourceAssessment.average_score,
         high_reliability_count: sourceAssessment.high_reliability_count,
         medium_reliability_count: sourceAssessment.medium_reliability_count,
         low_reliability_count: sourceAssessment.low_reliability_count,
         risk_assessment: sourceAssessment.risk_assessment,
+        overall_assessment: sourceAssessment,
         detailed_sources: sourceReliabilities,
       },
       metadata: {
         text_length: text.length,
         urls_found: extractedUrls.length,
-        urls_provided: urls.length,
+        urls_provided: normalizedUrls.length,
         total_urls_analyzed: allUrls.length,
-        processing_time_ms: Date.now() - Date.now(), // Would be calculated properly in real implementation
+        processing_time_ms: Date.now() - startTime,
       },
     }
 
@@ -120,6 +135,6 @@ export async function GET() {
       "source-check": "POST /api/source-check - Source reliability only",
       batch: "POST /api/batch - Batch analysis of multiple texts",
     },
-    documentation: "https://truthguard-ai.vercel.app/docs",
+    documentation: "/api/docs",
   })
 }

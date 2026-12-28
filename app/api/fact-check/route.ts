@@ -16,6 +16,16 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (text.length > 50000) {
+      return NextResponse.json(
+        {
+          error: "Content too long",
+          message: "Text content must be less than 50,000 characters",
+        },
+        { status: 400 },
+      )
+    }
+
     const factCheckResults = await FactVerifier.performRealTimeFactCheck(text)
 
     return NextResponse.json({

@@ -11,6 +11,7 @@ export async function GET() {
       source_checker: "operational",
       credibility_scorer: "operational",
     },
+    external_fact_check: process.env.GOOGLE_FACT_CHECK_API_KEY?.trim() ? "configured" : "disabled",
     uptime: process.uptime(),
     memory_usage: process.memoryUsage(),
   }

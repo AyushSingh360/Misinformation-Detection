@@ -1,11 +1,13 @@
-import { NextResponse } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const baseUrl = new URL("/api", request.nextUrl.origin).toString().replace(/\/$/, "")
+
   const documentation = {
     title: "TruthGuard AI - Fake News Detection API",
     version: "1.0.0",
     description: "Comprehensive API for detecting fake news, misinformation, and assessing content credibility",
-    base_url: "https://truthguard-ai.vercel.app/api",
+    base_url: baseUrl,
     endpoints: {
       "/analyze": {
         method: "POST",
@@ -61,7 +63,7 @@ export async function GET() {
       },
       "/fact-check": {
         method: "POST",
-        description: "Fact verification only",
+        description: "Fact verification against the local reference set, with optional live lookup via the Google Fact Check Tools API when configured",
         parameters: {
           text: { type: "string", required: true },
         },
@@ -69,6 +71,8 @@ export async function GET() {
           overall_credibility: "number",
           verified_claims: "number",
           disputed_claims: "number",
+          unverified_claims: "number",
+          false_claims: "number",
           detailed_results: "array",
         },
       },
@@ -98,15 +102,16 @@ export async function GET() {
         },
       },
     },
-    rate_limits: {
-      "/analyze": "100 requests per hour",
-      "/batch": "20 requests per hour",
-      others: "200 requests per hour",
-    },
+    notes: [
+      "Fact checks use a small local reference set first. Claims outside it are marked unverified.",
+      "Optional: set GOOGLE_FACT_CHECK_API_KEY to look up unresolved claims with the Google Fact Check Tools API. Without a key, no network call is made.",
+      "Source checks use local domain data and URL signals. No live page fetch or WHOIS lookup is made.",
+      "Rate limits are not enforced in this build.",
+    ],
     examples: {
       analyze_request: {
-        text: "Breaking: Scientists discover new planet that could support life!",
-        urls: ["https://example-news.com/article"],
+        text: "According to a 2024 CDC report, COVID-19 vaccines are safe and effective.",
+        urls: ["https://www.reuters.com/"],
         options: {
           weights: {
             fact_verification: 0.5,
@@ -120,14 +125,13 @@ export async function GET() {
         analysis: {
           credibility_score: 75,
           classification: "Reliable",
-          confidence_level: 85,
-          explanation: "Content shows good credibility with verified facts and reliable sources.",
+          confidence_level: 70,
+          explanation: "Example response shape only. Actual values depend on the submitted content.",
         },
       },
     },
     error_codes: {
       400: "Bad Request - Invalid input parameters",
-      429: "Too Many Requests - Rate limit exceeded",
       500: "Internal Server Error - Analysis failed",
     },
   }
