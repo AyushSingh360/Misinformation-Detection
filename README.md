@@ -1,205 +1,190 @@
-# AI-Powered Fake News Detection System
+# TruthGuard — Misinformation Detection
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/ash-a4f55268/v0-no-title)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A sophisticated AI-powered system for detecting fake news and misinformation using advanced natural language processing, fact verification, and source reliability analysis.
+TruthGuard is a web app and REST API that gives text a credibility score from 0 to 100. Paste an article, a social post, or a single claim. TruthGuard checks the language, matches claims against a small local reference set, and reviews any links you include.
 
-## 🌟 Features
+**How it works:** the engine is rule-based. It uses small built-in lists of words, phrases, claims, and domains. This build does **not** call an AI model. It makes no live page fetch and no WHOIS lookup. If you set `GOOGLE_FACT_CHECK_API_KEY`, claims that the local rules do not resolve are also looked up with the Google Fact Check Tools API. Without a key, the app runs fully offline and sends no requests to external services.
 
-### Core Detection Capabilities
-- **Content Analysis Engine**: Advanced NLP analysis detecting manipulative language patterns, emotional manipulation, and suspicious content structures
-- **Fact Verification System**: Cross-references claims against trusted databases and knowledge sources
-- **Source Reliability Checker**: Evaluates domain reputation, technical indicators, and bias detection
-- **Comprehensive Scoring Algorithm**: Weighted credibility assessment combining all analysis components
+## Features
 
-### User Experience
-- **Professional Interface**: Clean, trustworthy design with intuitive tabbed results layout
-- **Dark/Light Mode**: Seamless theme switching with animated starfall background effects
-- **Real-time Analysis**: Instant credibility assessment with detailed breakdowns
-- **Visual Indicators**: Clear credibility scores, confidence intervals, and risk assessments
+- **Content analysis**: tone (neutral, sensational, manipulative), clickbait score, entities, and suspicious patterns.
+- **Claim checks**: checkable sentences are matched to 5 reference facts, 5 false-claim patterns, and 3 disputed-claim patterns. Other claims are marked `unverified`, not guessed.
+- **Source check**: 21 reliable domains, 8 suspicious domains, 5 blocklisted domains, plus simple URL signals for unknown domains.
+- **Credibility score**: weighted mix of content (30%), claim checks (45%), and sources (25%), with risk level and next steps.
+- **Optional live fact check**: unresolved claims can be looked up with the Google Fact Check Tools API when `GOOGLE_FACT_CHECK_API_KEY` is set.
+- **REST API**: full analysis, single-module checks, batch checks, health, and JSON docs.
+- **Web interface**: form, tabbed results, light/dark theme. Text is not saved.
 
-### API Integration
-- **RESTful API**: Complete programmatic access to all detection capabilities
-- **Batch Processing**: Analyze multiple texts simultaneously
-- **Individual Components**: Access specific analysis modules independently
-- **Comprehensive Documentation**: Built-in API documentation and health monitoring
+## Tech stack
 
-## 🚀 Quick Start
+- Next.js 15 (App Router), React 19, TypeScript
+- Tailwind CSS v4, shadcn/ui style components
+- Vitest for unit tests
+- No database and no authentication
 
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn package manager
+## Quick start
 
-### Installation
+### Requirements
 
-1. **Clone the repository**
-   \`\`\`bash
-   git clone https://github.com/AyushSingh360/misinformation-detection.git
-   cd misinformation-detection
-   \`\`\`
+- Node.js 18 or newer
+- npm (or pnpm)
 
-2. **Install dependencies**
-   \`\`\`bash
-   npm install
-   # or
-   yarn install
-   \`\`\`
+### Run in development
 
-3. **Run the development server**
-   \`\`\`bash
-   npm run dev
-   # or
-   yarn dev
-   \`\`\`
+```bash
+git clone https://github.com/AyushSingh360/misinformation-detection.git
+cd misinformation-detection
+npm install
+npm run dev
+```
 
-4. **Open your browser**
-   Navigate to [http://localhost:3000](http://localhost:3000)
+Open [http://localhost:3000](http://localhost:3000).
 
-## 📖 Usage
+### Run the production build
 
-### Web Interface
+```bash
+npm run build
+npm run start
+```
 
-1. **Text Analysis**: Paste or type content into the main input area
-2. **URL Analysis**: Enter a URL to analyze web content directly
-3. **View Results**: Explore detailed analysis across multiple tabs:
-   - **Overview**: Overall credibility score and classification
-   - **Content Analysis**: NLP insights and pattern detection
-   - **Fact Check**: Claim verification and evidence assessment
-   - **Source Check**: Domain reliability and technical analysis
+## Environment variables (optional)
 
-### API Usage
+No environment variables are required. The app runs offline without any of them.
 
-#### Comprehensive Analysis
-\`\`\`bash
+| Variable | Default | Purpose |
+|---|---|---|
+| `GOOGLE_FACT_CHECK_API_KEY` | unset | API key for the Google Fact Check Tools API. When set, claims the local rules mark `unverified` are sent for live lookup. |
+| `GOOGLE_FACT_CHECK_LANGUAGE` | `en` | Language code passed to the live fact-check lookup. |
+
+To get a key: enable **Fact Check Tools API** in a Google Cloud project, create an API key, and put it in `.env.local`:
+
+```env
+GOOGLE_FACT_CHECK_API_KEY=your_key_here
+```
+
+Notes:
+
+- Local rules run first. Live results only fill in claims the local rules do not cover (at most 5 lookups per text).
+- If the live lookup fails or times out, the claim stays `unverified`. Analysis never fails because of it.
+- The key is read on the server only.
+
+## Usage
+
+### Web interface
+
+1. Paste text into **Story, post or claim** (up to 50,000 characters).
+2. Optionally paste source links into **Source links**, one per line. Links in the text are found automatically.
+3. Click **Check credibility**, or click **Load sample** for a demo.
+4. Read the result tabs: **Overview**, **Claims**, **Sources**, **Details**.
+
+### API endpoints
+
+| Endpoint | Method | Body | Description |
+|---|---|---|---|
+| `/api/analyze` | POST | `{ "text": string, "urls"?: string[], "options"?: { "weights"?: {...} } }` | Full analysis |
+| `/api/content-analysis` | POST | `{ "text": string }` | Language and tone only |
+| `/api/fact-check` | POST | `{ "text": string }` | Claim checks only (max 50,000 characters) |
+| `/api/source-check` | POST | `{ "urls"?: string[], "text"?: string }` | Source checks only (max 20 links) |
+| `/api/batch` | POST | `{ "texts": string[], "options"?: {...} }` | Up to 10 texts |
+| `/api/health` | GET | — | Health status and uptime |
+| `/api/docs` | GET | — | JSON API documentation |
+
+#### Full analysis
+
+```bash
 curl -X POST http://localhost:3000/api/analyze \
   -H "Content-Type: application/json" \
-  -d '{"text": "Your content to analyze", "url": "optional-source-url"}'
-\`\`\`
+  -d '{"text":"According to a 2024 CDC report, COVID-19 vaccines are safe and effective. A viral post claims 5G networks cause cancer. https://naturalnews.com/","urls":[]}'
+```
 
-#### Individual Components
-\`\`\`bash
-# Content Analysis Only
+#### Single modules
+
+```bash
 curl -X POST http://localhost:3000/api/content-analysis \
   -H "Content-Type: application/json" \
-  -d '{"text": "Content to analyze"}'
+  -d '{"text":"Shocking! You wont believe this miracle cure!"}'
 
-# Fact Checking Only
 curl -X POST http://localhost:3000/api/fact-check \
   -H "Content-Type: application/json" \
-  -d '{"text": "Claims to verify"}'
+  -d '{"text":"Vaccines cause autism."}'
 
-# Source Checking Only
 curl -X POST http://localhost:3000/api/source-check \
   -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com"}'
-\`\`\`
+  -d '{"urls":["https://www.reuters.com/","https://naturalnews.com/"]}'
+```
 
-#### Batch Processing
-\`\`\`bash
+#### Batch check
+
+Send an array of plain strings in `texts` (not objects):
+
+```bash
 curl -X POST http://localhost:3000/api/batch \
   -H "Content-Type: application/json" \
-  -d '{"items": [{"text": "First text"}, {"text": "Second text"}]}'
-\`\`\`
+  -d '{"texts":["The Earth is flat.","According to NASA, the Earth is approximately 4.5 billion years old."]}'
+```
 
-## 🏗️ Architecture
+Invalid input returns HTTP 400 with an error message. Unknown routes return 404.
 
-### Frontend Components
-- **Next.js 14**: React framework with App Router
-- **Tailwind CSS**: Utility-first styling with custom design system
-- **Custom Theme System**: Light/dark mode with animated backgrounds
-- **Responsive Design**: Mobile-first approach with professional UI
+## How scoring works
 
-### Backend Services
-- **API Routes**: RESTful endpoints for all detection services
-- **Analysis Engines**: Modular NLP and verification systems
-- **Scoring Algorithm**: Weighted credibility assessment
-- **Health Monitoring**: System status and performance tracking
+1. **Content score** starts at 70. Sensational tone: -20. Manipulative tone: -35. Clickbait score × 0.3 is subtracted. Each suspicious pattern: -8. Neutral tone: +10.
+2. **Claim score** is the average of verified (100), disputed (40), unverified (20), and false (0). No checkable claims gives 50.
+3. **Source score** is the average reliability of the supplied or detected links. No links gives 50.
+4. The three scores are combined with weights: 30% content, 45% claims, 25% sources. You can override weights with `options.weights` (keys: `content_analysis`, `fact_verification`, `source_reliability`, `bias_penalty`).
+5. Adjustments: -10 if more than half of the sources are rated left or right bias; -15 if there are more than 3 suspicious patterns.
 
-### Key Technologies
-- **Natural Language Processing**: Advanced text analysis and pattern detection
-- **Fact Verification**: Knowledge base integration and claim validation
-- **Source Analysis**: Domain reputation and technical assessment
-- **Real-time Processing**: Instant analysis with comprehensive results
+Classification: **70–100 Reliable**, **40–69 Suspicious**, **0–39 Fake**.
 
-## 🎨 Design System
+## Known limits
 
-### Color Palette
-- **Primary**: Professional blue (#2563eb)
-- **Success**: Reliable green (#059669)
-- **Warning**: Caution amber (#d97706)
-- **Danger**: Alert red (#dc2626)
-- **Neutrals**: Sophisticated grays with proper contrast ratios
+- The local reference set is small: 5 facts, 5 misinformation patterns, 3 disputed patterns, and a short list of domains. Claims outside the set are `unverified`.
+- Unknown domains get a heuristic score from URL signals only (5–75). The site is not fetched.
+- A domain score does not describe a single article, only the domain entry.
+- This is a first-pass signal. It does not replace primary sources or professional fact-checkers.
 
-### Typography
-- **Headings**: Inter font family with multiple weights
-- **Body**: Optimized for readability with proper line heights
-- **Accessibility**: WCAG AA compliant contrast ratios
+## Tests
 
-## 🔧 Configuration
-
-### Environment Variables
-\`\`\`env
-# Add any required environment variables here
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-\`\`\`
-
-### Customization
-- **Scoring Weights**: Modify `components/credibility-scorer.tsx`
-- **Analysis Parameters**: Update individual analysis components
-- **UI Themes**: Customize `app/globals.css` color variables
-- **API Endpoints**: Extend `app/api/` directory
-
-## 🧪 Testing
-
-\`\`\`bash
-# Run tests
+```bash
 npm test
+```
 
-# Run with coverage
-npm run test:coverage
+The test suite covers the four analyzer modules (content analyzer, fact verifier, source checker, credibility scorer), the optional live fact-check integration with a mocked network call, and all API routes.
 
-# E2E tests
-npm run test:e2e
-\`\`\`
+## Project structure
 
-## 📊 Performance
+```text
+app/
+  api/                 API routes (analyze, batch, content-analysis, fact-check, source-check, health, docs)
+  page.tsx             Main page: form, results, tabs
+  layout.tsx           Root layout, local font, theme provider
+  globals.css          Tailwind theme and base styles
+components/
+  content-analyzer.tsx         Tone, clickbait, entities, suspicious patterns
+  fact-verifier.tsx            Claim extraction and checks (local rules + optional live lookup)
+  source-checker.tsx           Domain and URL reliability checks
+  credibility-scorer.tsx       Weighted score, classification, risk, explanation
+  *-display.tsx                Result tab views
+  ui/                          Shared UI components
+tests/                 Unit and API route tests
+lib/utils.ts           Class name helper
+```
 
-- **Analysis Speed**: < 2 seconds for typical content
-- **API Response**: < 500ms average response time
-- **Accuracy**: High precision with multi-layered verification
-- **Scalability**: Designed for concurrent analysis requests
+## Customization
 
-## 🤝 Contributing
+| Goal | File |
+|---|---|
+| Add a fact, false pattern, or disputed pattern | `components/fact-verifier.tsx` |
+| Add a reliable, suspicious, or blocklisted domain | `components/source-checker.tsx` |
+| Change clickbait or manipulative phrases | `components/content-analyzer.tsx` |
+| Change weights, thresholds, or risk levels | `components/credibility-scorer.tsx` |
+| Change the max text length | `MAX_CHARS` in `app/page.tsx` and the API routes |
+| Change colors or fonts | `app/globals.css` and `app/layout.tsx` |
 
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
+## Contributing
 
-### Development Workflow
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [COMMUNITY.md](COMMUNITY.md).
 
-## 📄 License
+## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Deployed on [Vercel](https://vercel.com) - The platform for frontend developers
-- Inspired by the need for reliable information in the digital age
-
-## 🔧 Support
-
-- **Issues**: [GitHub Issues](https://github.com/AyushSingh360/misinformation-detection/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/AyushSingh360/misinformation-detection/discussions)
-- **Documentation**: [API Docs](http://localhost:3000/api/docs)
-
-## 🔗 Links
-
-- **Live Demo**: [https://vercel.com/ash-a4f55268/v0-no-title](https://vercel.com/ash-a4f55268/v0-no-title)
-
----
-
-**Built with ❤️ for a more informed world**
+MIT. See [LICENSE](LICENSE).
